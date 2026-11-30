@@ -63,34 +63,49 @@ export const fetchAllUserApps = async (): Promise<Record<string, AppData>> => {
   await Promise.all(
     sourceRepos.map(async (repo: any) => {
       try {
-        let release: GitHubRelease | null = null;
+        let releases: GitHubRelease[] | null = null;
 
         // Try proxy
         try {
           const res = await fetch(
-            `/api/github/latest-release?user=${GITHUB_USER}&repo=${repo.name}`,
+            `/api/github/releases?user=${GITHUB_USER}&repo=${repo.name}`,
             { headers: proxyHeaders }
           );
           if (res.ok) {
-            release = await res.json();
+            const data = await res.json();
+            if (Array.isArray(data)) releases = data;
           }
         } catch {
           // Fall back to direct
         }
 
         // Direct fallback
-        if (!release) {
+        if (!releases) {
           const directRes = await fetch(
-            `https://api.github.com/repos/${GITHUB_USER}/${repo.name}/releases/latest`,
+            `https://api.github.com/repos/${GITHUB_USER}/${repo.name}/releases`,
             { headers: clientHeaders }
           );
           if (directRes.ok) {
-            release = await directRes.json();
+            const data = await directRes.json();
+            if (Array.isArray(data)) releases = data;
           }
         }
 
-        if (release && release.tag_name) {
-          newData[repo.name] = { repoName: repo.name, release };
+        if (releases && releases.length > 0) {
+          const stableReleases = releases.filter(r => !r.draft && !r.prerelease);
+          const latestRelease = stableReleases[0];
+          if (latestRelease && latestRelease.tag_name) {
+            const totalDownloads = releases.reduce(
+              (sum, rel) =>
+                sum + (rel.assets || []).reduce((s, asset) => s + (asset.download_count || 0), 0),
+              0
+            );
+            newData[repo.name] = {
+              repoName: repo.name,
+              release: latestRelease,
+              totalDownloads,
+            };
+          }
         }
       } catch {
         // Silently skip repos without releases
@@ -106,6 +121,11 @@ export const fetchAllUserApps = async (): Promise<Record<string, AppData>> => {
   // Fallback to cache if newly fetched release collection was empty
   const cached = getCachedApps();
   return cached || {};
+};
+
+export const getAppDownloads = (app: AppData): number => {
+  if (typeof app.totalDownloads === 'number') return app.totalDownloads;
+  return app.release?.assets?.reduce((sum, asset) => sum + (asset.download_count || 0), 0) || 0;
 };
 
 export const fetchAllReleases = async (repo: string): Promise<GitHubRelease[]> => {

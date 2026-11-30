@@ -2,6 +2,7 @@ export interface GitHubAsset {
   name: string;
   browser_download_url: string;
   size: number;
+  download_count?: number;
 }
 
 export interface GitHubRelease {
@@ -12,11 +13,14 @@ export interface GitHubRelease {
   assets: GitHubAsset[];
   html_url: string;
   published_at: string;
+  draft?: boolean;
+  prerelease?: boolean;
 }
 
 export interface AppData {
   repoName: string;
   release: GitHubRelease | null;
+  totalDownloads?: number;
   error?: string;
 }
 

@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Loader2, Search, X, RefreshCw, AlertCircle, KeyRound } from 'lucide-react';
+import { Loader2, Search, X, RefreshCw, AlertCircle, KeyRound, TrendingUp, Clock } from 'lucide-react';
 
 import { AppData } from './types';
-import { fetchAllUserApps } from './services/githubService';
+import { fetchAllUserApps, getAppDownloads } from './services/githubService';
 import { getGitHubToken } from './utils/tokenStorage';
 
 import { BackgroundDoodles } from './components/BackgroundDoodles';
@@ -55,7 +55,19 @@ export default function App() {
     showToast(`Downloading ${repoName} (${version})...`);
   };
 
-  const appList = useMemo(() => Object.values(appsData), [appsData]);
+  const appList = useMemo(() => {
+    return Object.values(appsData).sort((a, b) => {
+      const timeA = a.release?.published_at ? new Date(a.release.published_at).getTime() : 0;
+      const timeB = b.release?.published_at ? new Date(b.release.published_at).getTime() : 0;
+      return timeB - timeA;
+    });
+  }, [appsData]);
+
+  const topDownloadedApps = useMemo(() => {
+    return [...appList]
+      .sort((a, b) => getAppDownloads(b) - getAppDownloads(a))
+      .slice(0, 2);
+  }, [appList]);
 
   const filteredApps = useMemo(() => {
     if (!searchQuery.trim()) return appList;
@@ -163,16 +175,51 @@ export default function App() {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
-            {filteredApps.map((data, index) => (
-              <AppCard 
-                key={data.repoName} 
-                data={data} 
-                index={index}
-                onOpenDetails={() => setSelectedApp(data)}
-                onDownload={handleDownload}
-              />
-            ))}
+          <div className="space-y-7">
+            {!searchQuery.trim() && topDownloadedApps.length > 0 && (
+              <section>
+                <div className="flex items-center gap-2 mb-3">
+                  <TrendingUp className="w-4 h-4 text-emerald-400" />
+                  <h2 className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-300">
+                    Most Downloaded
+                  </h2>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+                  {topDownloadedApps.map((data, index) => (
+                    <AppCard
+                      key={`top-${data.repoName}`}
+                      data={data}
+                      index={index}
+                      featuredRank={index + 1}
+                      onOpenDetails={() => setSelectedApp(data)}
+                      onDownload={handleDownload}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section>
+              {!searchQuery.trim() && topDownloadedApps.length > 0 && (
+                <div className="flex items-center gap-2 mb-3">
+                  <Clock className="w-4 h-4 text-blue-400" />
+                  <h2 className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-300">
+                    Latest Updated
+                  </h2>
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                {filteredApps.map((data, index) => (
+                  <AppCard 
+                    key={data.repoName} 
+                    data={data} 
+                    index={index}
+                    onOpenDetails={() => setSelectedApp(data)}
+                    onDownload={handleDownload}
+                  />
+                ))}
+              </div>
+            </section>
           </div>
         )}
       </main>
